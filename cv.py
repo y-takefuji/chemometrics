@@ -25,7 +25,7 @@ X = df.drop('Class', axis=1)
 y = df['Class']
 
 # Convert y from [1, 2] to [0, 1] for XGBoost compatibility
-y_binary = y - 1  # Convert 1->0, 2->1
+y_binary = y - 1  # Convert1->0, 2->1
 print(f"\n✓ Converted target from {sorted(y.unique())} to {sorted(y_binary.unique())} for modeling")
 
 print(f"\nFeatures: {X.shape[1]}")
@@ -201,7 +201,7 @@ cv_score_xgb_shap = cross_val_score(xgb_shap, X[top6_xgb_shap], y_binary, cv=5, 
 print(f"CV Score (top 6): {cv_score_xgb_shap:.4f}")
 
 #============================================
-# 5. Feature Agglomeration (FA) - 6 clusters, select top features across all clusters
+# 5. Feature Agglomeration (FA) -6 clusters, select top features across all clusters
 #============================================
 print("\n" + "="*50)
 print("5. Feature Agglomeration - 6 Clusters, Select Top Features Across All Clusters")
@@ -243,7 +243,7 @@ print("\nTheir cluster assignments:")
 for feat in top6_fa:
     cluster_id = feature_clusters[feature_clusters['feature'] == feat]['cluster'].values[0]
     variance = feature_clusters[feature_clusters['feature'] == feat]['variance'].values[0]
-    print(f"  {feat}: Cluster {cluster_id}, Variance {variance:.4f}")
+    print(f"{feat}: Cluster {cluster_id}, Variance {variance:.4f}")
 
 # Cross-validation
 rf_fa = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
@@ -258,8 +258,8 @@ print("6. Highly Variable Gene Selection (HVGS)")
 print("="*50)
 
 # Calculate variance for each feature
-feature_variance = X.var().sort_values(ascending=False)
-top6_hvgs = feature_variance.head(6).index.tolist()
+feature_variance_hvgs = X.var().sort_values(ascending=False)
+top6_hvgs = feature_variance_hvgs.head(6).index.tolist()
 
 print(f"Top 6 features: {top6_hvgs}")
 
@@ -354,7 +354,7 @@ print(feature_counts.head(10))
 
 # Remove the most frequently selected feature
 highest_feature = feature_counts.index[0]
-print(f"\nRemoving highest feature: {highest_feature}")
+print(f"\nHighest feature to remove: {highest_feature}")
 
 # Create reduced dataset
 X_reduced = X.drop(columns=[highest_feature])
@@ -366,9 +366,6 @@ print(f"Reduced dataset shape: {X_reduced.shape}")
 print("\n" + "="*50)
 print("RE-SELECTING TOP 5 FEATURES FROM REDUCED DATASET")
 print("="*50)
-
-# Store top 5 results
-top5_results = {}
 
 # Function to safely process SHAP values
 def process_shap_values(shap_vals, n_features):
@@ -395,7 +392,7 @@ def process_shap_values(shap_vals, n_features):
     else:
         return shap_abs.mean(axis=tuple(range(len(shap_abs.shape)-1)))
 
-#1. RF on reduced dataset
+# 1. RF on reduced dataset
 print("\n1. RF on Reduced Dataset")
 rf_reduced = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
 rf_reduced.fit(X_reduced, y_binary)
@@ -405,7 +402,6 @@ rf_importance_reduced = pd.DataFrame({
 }).sort_values('importance', ascending=False)
 top5_rf = rf_importance_reduced['feature'].head(5).tolist()
 print(f"Top 5 features: {top5_rf}")
-top5_results['RF'] = ', '.join(top5_rf)
 
 # 2. XGBoost on reduced dataset
 print("\n2. XGBoost on Reduced Dataset")
@@ -417,7 +413,6 @@ xgb_importance_reduced = pd.DataFrame({
 }).sort_values('importance', ascending=False)
 top5_xgb = xgb_importance_reduced['feature'].head(5).tolist()
 print(f"Top 5 features: {top5_xgb}")
-top5_results['XGBoost'] = ', '.join(top5_xgb)
 
 # 3. RF-SHAP on reduced dataset
 print("\n3. RF-SHAP on Reduced Dataset")
@@ -435,7 +430,6 @@ shap_importance_rf_reduced = pd.DataFrame({
 }).sort_values('importance', ascending=False)
 top5_rf_shap = shap_importance_rf_reduced['feature'].head(5).tolist()
 print(f"Top 5 features: {top5_rf_shap}")
-top5_results['RF-SHAP'] = ', '.join(top5_rf_shap)
 
 # 4. XGB-SHAP on reduced dataset
 print("\n4. XGB-SHAP on Reduced Dataset")
@@ -452,33 +446,38 @@ shap_importance_xgb_reduced = pd.DataFrame({
 }).sort_values('importance', ascending=False)
 top5_xgb_shap = shap_importance_xgb_reduced['feature'].head(5).tolist()
 print(f"Top 5 features: {top5_xgb_shap}")
-top5_results['XGB-SHAP'] = ', '.join(top5_xgb_shap)
 
-# 5. FA on reduced dataset -5 clusters, select top features across all clusters
-print("\n5. FA on Reduced Dataset")
-n_clusters_reduced = 5
-fa_reduced = FeatureAgglomeration(n_clusters=n_clusters_reduced, linkage='average')
-fa_reduced.fit(X_reduced)
+# 5. FA - Remove V30 (highest in top6_fa) and re-select top 5
+print("\n5. FA on Reduced Dataset (Removing V30)")
+highest_fa = top6_fa[0]  # Get the highest feature from top6_fa
+print(f"Removing highest FA feature: {highest_fa}")
+X_reduced_fa = X.drop(columns=[highest_fa])
+print(f"FA reduced dataset shape: {X_reduced_fa.shape}")
 
-feature_clusters_reduced = pd.DataFrame({
-    'feature': X_reduced.columns,
+fa_reduced = FeatureAgglomeration(n_clusters=5, linkage='average')
+fa_reduced.fit(X_reduced_fa)
+
+feature_clusters_reduced_fa = pd.DataFrame({
+    'feature': X_reduced_fa.columns,
     'cluster': fa_reduced.labels_
 })
 
-feature_variance_reduced = X_reduced.var()
-feature_clusters_reduced['variance'] = feature_clusters_reduced['feature'].map(feature_variance_reduced)
+feature_variance_reduced_fa = X_reduced_fa.var()
+feature_clusters_reduced_fa['variance'] = feature_clusters_reduced_fa['feature'].map(feature_variance_reduced_fa)
 
-# Select top 5 features across all clusters based on variance
-top5_fa = feature_clusters_reduced.nlargest(5, 'variance')['feature'].tolist()
-print(f"Top 5 features across all {n_clusters_reduced} clusters: {top5_fa}")
-top5_results['FA'] = ', '.join(top5_fa)
+top5_fa = feature_clusters_reduced_fa.nlargest(5, 'variance')['feature'].tolist()
+print(f"Top 5 features: {top5_fa}")
 
-# 6. HVGS on reduced dataset
-print("\n6. HVGS on Reduced Dataset")
-feature_variance_reduced = X_reduced.var().sort_values(ascending=False)
-top5_hvgs = feature_variance_reduced.head(5).index.tolist()
+# 6. HVGS - Remove V30 (highest in top6_hvgs) and re-select top 5
+print("\n6. HVGS on Reduced Dataset (Removing V30)")
+highest_hvgs = top6_hvgs[0]  # Get the highest feature from top6_hvgs
+print(f"Removing highest HVGS feature: {highest_hvgs}")
+X_reduced_hvgs = X.drop(columns=[highest_hvgs])
+print(f"HVGS reduced dataset shape: {X_reduced_hvgs.shape}")
+
+feature_variance_hvgs_reduced = X_reduced_hvgs.var().sort_values(ascending=False)
+top5_hvgs = feature_variance_hvgs_reduced.head(5).index.tolist()
 print(f"Top 5 features: {top5_hvgs}")
-top5_results['HVGS'] = ', '.join(top5_hvgs)
 
 # 7. Spearman on reduced dataset
 print("\n7. Spearman on Reduced Dataset")
@@ -492,14 +491,17 @@ spearman_importance_reduced = pd.DataFrame({
 }).sort_values('importance', ascending=False)
 top5_spearman = spearman_importance_reduced['feature'].head(5).tolist()
 print(f"Top 5 features: {top5_spearman}")
-top5_results['Spearman'] = ', '.join(top5_spearman)
 
 #============================================
 # Add top 5 features to results
 #============================================
-for i, result in enumerate(results):
-    method = result['Method']
-    result['Top5_Features'] = top5_results[method]
+results[0]['Top5_Features'] = ', '.join(top5_rf)
+results[1]['Top5_Features'] = ', '.join(top5_xgb)
+results[2]['Top5_Features'] = ', '.join(top5_rf_shap)
+results[3]['Top5_Features'] = ', '.join(top5_xgb_shap)
+results[4]['Top5_Features'] = ', '.join(top5_fa)
+results[5]['Top5_Features'] = ', '.join(top5_hvgs)
+results[6]['Top5_Features'] = ', '.join(top5_spearman)
 
 #============================================
 # Create summary table and save
